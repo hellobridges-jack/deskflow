@@ -395,6 +395,7 @@ public:
 
 private:
   void readSection(ConfigReadContext &);
+  void applySettingsOptions(ConfigReadContext &);
   void readSectionOptions(ConfigReadContext &);
   void readSectionScreens(ConfigReadContext &);
   void readSectionLinks(ConfigReadContext &);

@@ -7,7 +7,10 @@
 
 #include "ServerConfigTests.h"
 
+#include "common/Settings.h"
 #include "server/Config.h"
+
+#include <sstream>
 
 class OnlySystemFilter : public InputFilter::Condition
 {
@@ -29,6 +32,15 @@ public:
 };
 
 using namespace deskflow::server;
+
+void ServerConfigTests::initTestCase()
+{
+  m_arch.init();
+  QVERIFY(m_settingsDir.isValid());
+  Settings::setSettingsFile(m_settingsDir.filePath(QStringLiteral("Deskflow.conf")));
+  Settings::setValue(QStringLiteral("computer_server/name"), QStringLiteral("server"));
+  Settings::setValue(QStringLiteral("computer_client/name"), QStringLiteral("client"));
+}
 
 void ServerConfigTests::equalityCheck()
 {
@@ -159,6 +171,31 @@ void ServerConfigTests::equalityCheck_diff_neighbours3()
   QVERIFY(b.addComputer("computerC"));
   QVERIFY(b.connect("computerA", Direction::Bottom, 0.0f, 0.5f, "computerC", 0.5f, 1.0f));
   QVERIFY(a != b);
+}
+
+void ServerConfigTests::read_appliesSettingsWithoutOptionsSection()
+{
+  Settings::setValue(Settings::Server::EnableClipboard, false);
+  Settings::setValue(Settings::Server::ClipboardSize, 1);
+
+  // an external config that only defines links, with no options section
+  std::istringstream file(
+      "section: links\n"
+      "  server:\n"
+      "    left = client\n"
+      "  client:\n"
+      "    right = server\n"
+      "end\n"
+  );
+  Config config(nullptr);
+  file >> config;
+
+  const auto *options = config.getOptions("");
+  QVERIFY(options != nullptr);
+  QVERIFY(options->contains(kOptionClipboardSharing));
+  QCOMPARE(options->at(kOptionClipboardSharing), 0);
+  QVERIFY(options->contains(kOptionClipboardSharingSize));
+  QCOMPARE(options->at(kOptionClipboardSharingSize), 1024);
 }
 
 QTEST_MAIN(ServerConfigTests)

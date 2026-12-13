@@ -463,6 +463,7 @@ void Config::read(ConfigReadContext &context)
   while (context.getStream()) {
     tmp.readSection(context);
   }
+  tmp.applySettingsOptions(context);
   *this = tmp;
 }
 
@@ -532,8 +533,10 @@ void Config::readSection(ConfigReadContext &s)
   }
 }
 
-void Config::readSectionOptions(ConfigReadContext &s)
+void Config::applySettingsOptions(ConfigReadContext &s)
 {
+  // These options come from the app settings, not the config file, so they
+  // must be applied whether or not the file has an options section.
   if (Settings::value(Settings::Server::EnableHeartbeat).toBool()) {
     addOption("", kOptionHeartbeat, Settings::value(Settings::Server::Heartbeat).toInt());
   }
@@ -565,7 +568,10 @@ void Config::readSectionOptions(ConfigReadContext &s)
   } catch (SocketAddressException &e) {
     throw ServerConfigReadException(s, std::string("invalid address argument ") + e.what());
   }
+}
 
+void Config::readSectionOptions(ConfigReadContext &s)
+{
   std::string line;
   while (s.readLine(line)) {
     if (line == "end") {
