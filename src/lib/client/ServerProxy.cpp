@@ -119,6 +119,10 @@ void ServerProxy::handleData()
     n = m_stream->read(code, 4);
   }
 
+  // any message shows the server is alive. a large clipboard can hold its
+  // keep-alives back for longer than the alarm, so don't wait for those alone.
+  resetKeepAliveAlarm();
+
   flushCompressedMouse();
 }
 
@@ -530,6 +534,14 @@ void ServerProxy::leave()
 
 void ServerProxy::setClipboard()
 {
+  // the server's keep-alives are queued behind the clipboard it's sending, so we
+  // can't reply to them until the transfer ends. send our own meanwhile so the
+  // server doesn't decide we're dead.
+  if (const double rate = m_keepAliveAlarm / kKeepAlivesUntilDeath; rate > 0.0 && m_keepAliveSent.getTime() >= rate) {
+    ProtocolUtil::writef(m_stream, kMsgCKeepAlive);
+    m_keepAliveSent.reset();
+  }
+
   // parse
   ClipboardID id;
   uint32_t seq;
