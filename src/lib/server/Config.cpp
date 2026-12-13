@@ -649,6 +649,20 @@ void Config::readSectionScreens(ConfigReadContext &s)
   throw ServerConfigReadException(s, "unexpected end of screens section");
 }
 
+void Config::addLinkedComputer(ConfigReadContext &s, const std::string &name)
+{
+  // a computer named in a link must exist, so add it rather than making the
+  // user also add it in the app
+  if (isComputer(name)) {
+    return;
+  }
+  if (!isValidComputerName(name)) {
+    throw ServerConfigReadException(s, "invalid computer name \"%{1}\"", name);
+  }
+  addComputer(name);
+  qInfo().noquote() << "added computer" << QString::fromStdString(name) << "from the links in the server config file";
+}
+
 void Config::readSectionLinks(ConfigReadContext &s)
 {
   std::string line;
@@ -664,10 +678,7 @@ void Config::readSectionLinks(ConfigReadContext &s)
       // strip :
       computer = line.substr(0, line.size() - 1);
 
-      // verify we know about the computer
-      if (!isComputer(computer)) {
-        throw ServerConfigReadException(s, "unknown computer name \"%{1}\"", computer);
-      }
+      addLinkedComputer(s, computer);
       if (!isCanonicalName(computer)) {
         throw ServerConfigReadException(s, "cannot use computer name alias here");
       }
@@ -706,9 +717,7 @@ void Config::readSectionLinks(ConfigReadContext &s)
         // unknown argument
         throw ServerConfigReadException(s, "unknown side \"%{1}\" in link", side);
       }
-      if (!isComputer(dstComputer)) {
-        throw ServerConfigReadException(s, "unknown computer name \"%{1}\"", dstComputer);
-      }
+      addLinkedComputer(s, dstComputer);
       if (!connect(
               computer, dir, srcInterval.first, srcInterval.second, dstComputer, dstInterval.first, dstInterval.second
           )) {

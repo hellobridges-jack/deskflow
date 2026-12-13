@@ -198,4 +198,23 @@ void ServerConfigTests::read_appliesSettingsWithoutOptionsSection()
   QCOMPARE(options->at(kOptionClipboardSharingSize), 1024);
 }
 
+void ServerConfigTests::read_addsComputersNamedInLinks()
+{
+  // "laptop" is only named in the file, not in the app's computer list
+  std::istringstream file(
+      "section: links\n"
+      "  server:\n"
+      "    left(20,80) = laptop(0,40)\n"
+      "  laptop:\n"
+      "    right(0,40) = server(20,80)\n"
+      "end\n"
+  );
+  Config config(nullptr);
+  file >> config;
+
+  QVERIFY(config.isComputer("laptop"));
+  QVERIFY(config.hasNeighbor("server", Direction::Left));
+  QVERIFY(config.hasNeighbor("laptop", Direction::Right));
+}
+
 QTEST_MAIN(ServerConfigTests)

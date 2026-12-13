@@ -398,6 +398,7 @@ private:
   void applySettingsOptions(ConfigReadContext &);
   void readSectionOptions(ConfigReadContext &);
   void readSectionScreens(ConfigReadContext &);
+  void addLinkedComputer(ConfigReadContext &, const std::string &name);
   void readSectionLinks(ConfigReadContext &);
   void readSectionAliases(ConfigReadContext &);
 

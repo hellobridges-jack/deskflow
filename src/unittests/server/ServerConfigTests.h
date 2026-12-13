@@ -24,6 +24,7 @@ private Q_SLOTS:
   void equalityCheck_diff_neighbours2();
   void equalityCheck_diff_neighbours3();
   void read_appliesSettingsWithoutOptionsSection();
+  void read_addsComputersNamedInLinks();
 
 private:
   Arch m_arch;
