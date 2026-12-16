@@ -512,6 +512,51 @@ private Q_SLOTS:
     QCOMPARE(worker.events, 0);
   }
 
+  void pollSocket_writableAgainAfterBlockedWriteDrains()
+  {
+    LoopbackConnection connection;
+    QVERIFY2(connection.open(), qPrintable(connection.error));
+    auto *socket = connection.socket.get();
+
+    // fill the send buffer until a write would block, polling the way the socket
+    // multiplexer does before each write
+    const QByteArray block(64 * 1024, 'x');
+    qsizetype sent = 0;
+    QElapsedTimer timer;
+    timer.start();
+    while (true) {
+      QVERIFY2(timer.elapsed() < 5 * kTimeoutMs, "send buffer never filled");
+      PollEntry entry{socket, PollEventMask::Out, 0};
+      ARCH->pollSocket(&entry, 1, 0);
+      const auto count = ARCH->writeSocket(socket, block.constData(), static_cast<size_t>(block.size()));
+      if (count == 0) {
+        break;
+      }
+      sent += static_cast<qsizetype>(count);
+    }
+
+    // the peer reads everything, so the socket has room to send again
+    qsizetype received = 0;
+    QVERIFY(
+        QTest::qWaitFor(
+            [&] {
+              received += connection.peer->readAll().size();
+              return received >= sent;
+            },
+            5 * kTimeoutMs
+        )
+    );
+
+    // polling must report it writable, or a sender waiting on it would stall
+    bool writable = false;
+    timer.restart();
+    while (!writable && timer.elapsed() < kTimeoutMs) {
+      PollEntry entry{socket, PollEventMask::Out, 0};
+      writable = ARCH->pollSocket(&entry, 1, 0.5) > 0 && (entry.m_revents & PollEventMask::Out) != 0;
+    }
+    QVERIFY(writable);
+  }
+
 private:
   Arch m_arch;
 };
