@@ -368,13 +368,6 @@ bool ArchNetworkWinsock::connectSocket(ArchSocket s, ArchNetAddress addr)
   return true;
 }
 
-// winsock signals FD_WRITE only once a blocked send has room again, and that
-// signal can be lost, because WSAEventSelect() clears any recorded network
-// events. if a socket with pending output waited for it forever, it would never
-// send again. so after this long without FD_WRITE, try writing anyway: if the
-// send still blocks, FD_WRITE is armed again.
-static const double kWriteBlockedRetrySeconds = 0.1;
-
 int ArchNetworkWinsock::pollSocket(PollEntry pe[], int num, double timeout)
 {
   int i;
@@ -382,8 +375,6 @@ int ArchNetworkWinsock::pollSocket(PollEntry pe[], int num, double timeout)
 
   // prepare sockets and wait list
   bool canWrite = false;
-  double writeRetryIn = -1.0;
-  const double now = Arch::time();
   WSAEVENT *events = (WSAEVENT *)alloca((num + 1) * sizeof(WSAEVENT));
   for (i = 0, n = 0; i < num; ++i) {
     // reset return flags
@@ -409,16 +400,6 @@ int ArchNetworkWinsock::pollSocket(PollEntry pe[], int num, double timeout)
       if (!pe[i].m_socket->m_pollWrite) {
         canWrite = true;
         pe[i].m_revents |= PollEventMask::Out;
-      } else if (const double blockedAt = pe[i].m_socket->m_writeBlockedAt; blockedAt > 0.0) {
-        if (const double waited = now - blockedAt; waited >= kWriteBlockedRetrySeconds) {
-          pe[i].m_socket->m_pollWrite = false;
-          pe[i].m_socket->m_writeBlockedAt = 0.0;
-          canWrite = true;
-          pe[i].m_revents |= PollEventMask::Out;
-        } else if (const double retryIn = kWriteBlockedRetrySeconds - waited;
-                   writeRetryIn < 0.0 || retryIn < writeRetryIn) {
-          writeRetryIn = retryIn;
-        }
       }
     }
 
@@ -457,11 +438,6 @@ int ArchNetworkWinsock::pollSocket(PollEntry pe[], int num, double timeout)
   if (canWrite) {
     // if we know we can write then don't block
     t = 0;
-  } else if (writeRetryIn >= 0.0) {
-    // wake in time to retry a write that's waiting for FD_WRITE
-    if (const auto retryMs = static_cast<DWORD>(1000.0 * writeRetryIn) + 1; retryMs < t) {
-      t = retryMs;
-    }
   }
 
   // wait
@@ -509,7 +485,6 @@ int ArchNetworkWinsock::pollSocket(PollEntry pe[], int num, double timeout)
       // socket is now writable so don't bothing polling for
       // writable until it becomes unwritable.
       pe[i].m_socket->m_pollWrite = false;
-      pe[i].m_socket->m_writeBlockedAt = 0.0;
     }
     if ((info.lNetworkEvents & FD_CONNECT) != 0) {
       if (info.iErrorCode[FD_CONNECT_BIT] != 0) {
@@ -576,7 +551,6 @@ size_t ArchNetworkWinsock::writeSocket(ArchSocket s, const void *buf, size_t len
     }
     if (err == WSAEWOULDBLOCK) {
       s->m_pollWrite = true;
-      s->m_writeBlockedAt = Arch::time();
       return 0;
     }
     throwError(err);
@@ -588,7 +562,6 @@ void ArchNetworkWinsock::resetPollWriteOnSocket(ArchSocket s)
 {
   assert(s != nullptr);
   s->m_pollWrite = true;
-  s->m_writeBlockedAt = Arch::time();
 }
 
 void ArchNetworkWinsock::throwErrorOnSocket(ArchSocket s)

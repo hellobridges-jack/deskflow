@@ -35,8 +35,6 @@ public:
   int m_refCount;
   WSAEVENT m_event;
   bool m_pollWrite;
-  // when a write last would have blocked, or 0 if it hasn't since FD_WRITE
-  double m_writeBlockedAt = 0.0;
 };
 
 class ArchNetAddressImpl
